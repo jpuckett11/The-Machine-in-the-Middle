@@ -1,13 +1,4 @@
 #!/usr/bin/env bash
-#
-# Render the white paper to a single PDF.
-#
-# Regenerates the figures first, on purpose. The figures read straight from the
-# evidence TSVs and the live-extraction database, so building the PDF without
-# rebuilding them is how a chart ends up disagreeing with the table under it.
-#
-# Output lands on the Desktop. The markdown chapters remain the source of
-# record; nothing here edits them.
 
 set -euo pipefail
 

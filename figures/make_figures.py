@@ -1,14 +1,4 @@
 #!/usr/bin/env python3
-"""Figure generator for the Atoto AI Box white paper.
-
-Nothing is hand-entered. Every figure reads the evidence files directly, so a number
-moving in the evidence moves the chart with it. The paper goes to Google, and a chart
-that disagrees with the table under it is worse than no chart.
-
-Colours use the validated reference palette in fixed slot order, never cycled. The
-scatter is limited to slots 1-3, the documented all-pairs-safe depth for colour-vision
-deficiency. Do not add a fourth hue without re-running the validator.
-"""
 
 import csv
 import json
@@ -18,7 +8,7 @@ from collections import Counter
 from datetime import datetime, timezone
 
 import matplotlib
-matplotlib.use("Agg")  # headless; must be set before pyplot is imported
+matplotlib.use("Agg")
 import matplotlib.pyplot as plt
 import matplotlib.dates as mdates
 from matplotlib.lines import Line2D
@@ -26,13 +16,6 @@ from matplotlib.ticker import FuncFormatter
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 def _find_evidence():
-    """
-    Locate the case evidence directory.
-
-    It has moved once already (out of ~ and into a staging folder mid-analysis),
-    which broke the figure build. Searching a candidate list beats hardcoding a
-    path that demonstrably does not stay put. Ordered most-recent-known first.
-    """
     candidates = [
         "/home/obsidian/atoto_reseal_20260728/evidence",
         "/home/obsidian/zzzzzzzzzzzzzzzzzzzzzzzz/atoto_reseal_20260728/evidence",
@@ -40,7 +23,6 @@ def _find_evidence():
     for c in candidates:
         if os.path.isfile(os.path.join(c, "apk_signing.tsv")):
             return c
-    # Last resort: walk the home directory for the manifest we actually need.
     for root, dirs, files in os.walk("/home/obsidian"):
         dirs[:] = [d for d in dirs if not d.startswith(".")]
         if "apk_signing.tsv" in files:
@@ -53,9 +35,8 @@ VAULT = ("/media/obsidian/secdoc2/atoto-decrypted-20260620/media/obsidian"
          "/9A32A6FA32A6DB11/investigation/case_log/aibox-research"
          "/live-data-20260521T025014Z/oem_app_data/org.atoto.gps/databases")
 
-# --- palette (reference instance, light mode) ------------------------------
-S1, S2, S3 = "#2a78d6", "#eb6834", "#1baf7a"   # categorical slots 1-3
-CRITICAL   = "#d03b3b"                          # status, reserved
+S1, S2, S3 = "#2a78d6", "#eb6834", "#1baf7a"
+CRITICAL   = "#d03b3b"
 SURFACE    = "#fcfcfb"
 INK        = "#0b0b0b"
 INK2       = "#52514e"
@@ -82,11 +63,10 @@ plt.rcParams.update({
     "lines.linewidth": 1.6,
 })
 
-W = 6.5  # inches: A4 text block at 2cm margins
+W = 6.5
 
 
 def frame(ax, left=True, bottom=True):
-    """Recessive chrome. Only the axes the reader actually reads survive."""
     for side in ("top", "right"):
         ax.spines[side].set_visible(False)
     ax.spines["left"].set_visible(left)
@@ -95,15 +75,6 @@ def frame(ax, left=True, bottom=True):
 
 
 def titles(ax, ax_h_in, title, subtitle=None, extra_pad=0.0, x=0.0):
-    """
-    Place title and subtitle at fixed POINT offsets above the axes.
-
-    set_title(pad=) and a subtitle pinned to an axes fraction fight each other
-    whenever the axes height changes, which is how the first draft ended up
-    with the two strings printed on top of one another in five figures out of
-    six. Converting points to an axes fraction with the known axes height fixes
-    it for any figure size.
-    """
     def frac(points):
         return points / (ax_h_in * 72.0) + extra_pad
 
@@ -126,9 +97,6 @@ def save(fig, name):
     print("wrote", name)
 
 
-# ---------------------------------------------------------------------------
-# Figure 1 - package signing identities
-# ---------------------------------------------------------------------------
 def fig_signing():
     rows = []
     with open(os.path.join(EVID, "apk_signing.tsv")) as fh:
@@ -137,10 +105,6 @@ def fig_signing():
                 rows.append((r[1], r[2]))
 
     total = len(rows)
-    # "O = Android" is the tell. Genuine Google-signed packages carry
-    # O = Google Inc.; every AOSP-published test key and the Android Debug
-    # keystore carries O = Android. That split, not the fingerprint, is the
-    # finding, and it is why the denominator has to be every package.
     public = [r for r in rows if "O = Android" in r[1]]
 
     counts = Counter(fp for fp, _ in public)
@@ -170,7 +134,7 @@ def fig_signing():
     ax.set_xticks([])
     frame(ax, left=False, bottom=False)
 
-    for i, v in enumerate(values):  # direct labels, so no value axis is needed
+    for i, v in enumerate(values):
         ax.text(v + max(values) * 0.015, i, str(v), va="center",
                 fontsize=8, color=INK, fontweight="bold")
 
@@ -179,15 +143,12 @@ def fig_signing():
            f"available key",
            f"The other {total - len(public)} carry genuine vendor or Google "
            f"certificates. Anyone can sign for the top two.",
-           x=-0.34)  # clear the certificate labels, which are wide
+           x=-0.34)
     save(fig, "fig1_signing.png")
     return dict(total=total, public=len(public), platform=max(counts.values()),
                 distinct_public_certs=len(counts))
 
 
-# ---------------------------------------------------------------------------
-# Figure 2 - partition classification
-# ---------------------------------------------------------------------------
 def fig_partitions():
     all_rows, pts = 0, []
     with open(os.path.join(EVID, "partition_classification.tsv")) as fh:
@@ -199,15 +160,14 @@ def fig_partitions():
                 ent = float(row["entropy"])
             except (ValueError, KeyError):
                 continue
-            if size <= 0:      # lun5/persist.bin is a 0-byte image; a log
-                continue       # x-axis has nowhere to put it. Noted in caption.
+            if size <= 0:
+                continue
             pts.append((row["image"], size, nz, ent))
 
-    # The thresholds are the ones stated in Chapter 3, applied verbatim.
     def cls(nz, ent):
         if nz < 5.0:
-            return 0                      # sparse or zero-filled
-        return 2 if ent >= 5.0 else 1     # elevated / structured
+            return 0
+        return 2 if ent >= 5.0 else 1
 
     names = ["Sparse or zero-filled", "Structured content",
              "Elevated entropy: compressed, encrypted or packed"]
@@ -221,16 +181,12 @@ def fig_partitions():
                    s=26, c=cols[k], label=f"{names[k]}  ({len(sel)})",
                    edgecolors=SURFACE, linewidths=0.8, alpha=0.92, zorder=3)
 
-    # Threshold labels sit on the LEFT. On the right they collide with the
-    # super.bin leader line, which is the one annotation that has to be legible.
     for lvl, note in ((7.0, "7.0  compressed or encrypted above this line"),
                       (5.0, "5.0  structured content below this line")):
         ax.axhline(lvl, color=MUTED, lw=0.7, ls=(0, (4, 3)), zorder=2)
         ax.text(0.005, lvl + 0.08, note, transform=ax.get_yaxis_transform(),
                 ha="left", va="bottom", fontsize=6.8, color=MUTED)
 
-    # Leader lines, because these three points are the ones the chapter argues
-    # about and an unlabelled dot proves nothing.
     for want, label, off in (
         ("super", "super.bin  71 MB, file(1) says “data”", (-6, 26)),
         ("qcache", "qcache  holds the live Google key", (10, 34)),
@@ -267,9 +223,6 @@ def fig_partitions():
     return dict(rows=all_rows, plotted=len(pts))
 
 
-# ---------------------------------------------------------------------------
-# Figure 3 - GPS collection, per hour
-# ---------------------------------------------------------------------------
 def fig_gps():
     db = os.path.join(VAULT, "traccar.db")
     if not os.path.exists(db):
@@ -314,13 +267,7 @@ def fig_gps():
                 span_days=round(span_h / 24, 1), peak_hour=max(ys))
 
 
-# ---------------------------------------------------------------------------
-# Figure 4 - ownership and disclosure timeline
-# ---------------------------------------------------------------------------
 def fig_timeline():
-    # (date, label, colour, stagger level). Levels are hand-assigned rather
-    # than alternated: five of the nine events fall inside one twelve-day
-    # window, and any automatic rule stacks those labels on top of each other.
     events = [
         ("2026-02-03", "Activated at the factory",                    S2,       1),
         ("2026-05-09", "Purchased at retail",                         S1,      -1),
@@ -337,7 +284,6 @@ def fig_timeline():
     fig, ax = plt.subplots(figsize=(W, ax_h))
     ax.axhline(0, color=BASELINE, lw=1.2, zorder=2)
 
-    # The collection window is a span, not a point.
     gps0, gps1 = datetime(2026, 5, 14), datetime(2026, 5, 19)
     ax.axvspan(gps0, gps1, ymin=0.47, ymax=0.53, color=S1, alpha=0.30, zorder=1)
 
@@ -347,8 +293,6 @@ def fig_timeline():
         critical = col == CRITICAL
         ax.plot([dt, dt], [0, h], color=col, lw=1.1, zorder=3)
         ax.plot([dt], [0], "o", ms=5.5, color=col, mec=SURFACE, mew=1.2, zorder=4)
-        # The opaque bbox is load-bearing: nine stems on a nine-month axis
-        # means several of them pass straight through a neighbour's label.
         ax.text(dt, h + (0.035 if lvl > 0 else -0.035),
                 f"{d}   {label}", ha="left",
                 va="bottom" if lvl > 0 else "top", fontsize=7.2,
@@ -376,15 +320,9 @@ def fig_timeline():
     save(fig, "fig4_timeline.png")
 
 
-# ---------------------------------------------------------------------------
-# Figure 5 - patch staleness
-# ---------------------------------------------------------------------------
 def fig_patch():
     patch = datetime(2023, 6, 5)
     build = datetime(2025, 9, 28)
-    # End the span at acquisition, not at today. Chapter 9 counts bulletins
-    # missed as of the date the firmware was pulled, and the figure has to
-    # agree with the chapter it sits next to.
     acq = datetime(2026, 5, 19)
     months = (acq.year - patch.year) * 12 + acq.month - patch.month
 
@@ -403,8 +341,6 @@ def fig_patch():
                 ha="center", va="top", fontsize=7.2, color=INK2,
                 arrowprops=dict(arrowstyle="-", color=MUTED, lw=0.7,
                                 shrinkA=0, shrinkB=2))
-    # Left-aligned inside the bar, not centred: the centre is where the
-    # rebuild marker sits, and the two printed on top of each other.
     ax.text(patch + (build - patch) * 0.04, 0,
             f"{months} months of Android Security Bulletins",
             ha="left", va="center", fontsize=8.5, color="#ffffff",
@@ -423,15 +359,9 @@ def fig_patch():
     return dict(months=months)
 
 
-# ---------------------------------------------------------------------------
-# Figure 6 - silent install channels
-# ---------------------------------------------------------------------------
 def fig_channels():
     caps = ["Install\nwith no\ndialog", "Microphone", "Read\nSMS",
             "Phone or\nSIM control", "Overlay or\nrecovery", "Doze\nexempt"]
-    # 2 = holds it outright, 1 = holds the user-prompted variant, 0 = no.
-    # The distinction between INSTALL_PACKAGES and REQUEST_INSTALL_PACKAGES is
-    # the whole point of Chapter 9, so it cannot collapse into one mark.
     chans = [
         ("com.abupdate.fota_demo_iot",           "ADUPS OTA client",     [2,0,0,0,2,2]),
         ("install_suding_so.sh",                 "shell script",         [2,0,0,0,0,0]),
@@ -476,8 +406,6 @@ def fig_channels():
     ], loc="upper left", bbox_to_anchor=(0, -0.06), frameon=False,
         fontsize=7.2, handletextpad=0.5, borderpad=0, labelcolor=INK2, ncol=1)
 
-    # This is the only chart with its tick labels on top, so the title has to
-    # clear three lines of column header rather than sit 6pt off the axes.
     titles(ax, ax_h, "Six ways in, and what each one can already do",
            extra_pad=0.20, x=-0.30)
     save(fig, "fig6_channels.png")
